@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 import uuid
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -30,6 +31,8 @@ def run_pipeline(
     save_intermediates: bool = False,
     base_name: str | None = None,
     device: str | torch.device | None = None,
+    points: list[tuple[float, float]] | None = None,
+    point_labels: list[int] | None = None,
 ) -> tuple[str, str]:
     """Execute the full photo-to-SVG vectorization pipeline.
 
@@ -53,6 +56,8 @@ def run_pipeline(
         predictor=predictor,
         interactive=interactive,
         device=target_device,
+        points=points,
+        point_labels=point_labels,
     )
     input_tensor = input_tensor.unsqueeze(0).to(target_device)
 
@@ -60,9 +65,16 @@ def run_pipeline(
         preprocessing_path = settings.output_preprocessing_dir / f"{base_name}.png"
         cv2.imwrite(str(preprocessing_path), preprocessed_image)
 
-    # 2. U-Net inference
-    with torch.no_grad():
-        prediction = model(input_tensor)
+    # 2. U-Net inference (fp16 autocast on CUDA to minimize peak VRAM)
+    with ExitStack() as stack:
+        stack.enter_context(torch.inference_mode())
+        if target_device.type == "cuda":
+            stack.enter_context(torch.autocast(device_type="cuda", dtype=torch.float16))
+        prediction = model(input_tensor).float().cpu()
+
+    if target_device.type == "cuda":
+        del input_tensor
+        torch.cuda.empty_cache()
 
     if save_intermediates:
         unet_image = denormalize(prediction)

@@ -3,15 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Convertir de foto a vector - AI Vectorizer Pro</title>
-    <!-- Google Fonts: Inter -->
+    <title>Convertir de foto a vector - Human Silhouette SVG</title>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <!-- Tailwind CSS from CDN for modern and fast styling -->
     <script src="https://cdn.tailwindcss.com"></script>
     <script>
-        // Custom color configuration according to style 
         tailwind.config = {
             theme: {
                 extend: {
@@ -21,12 +18,8 @@
                             'blue-hover': '#2779bd',
                         }
                     },
-                    // Add custom borders
-                    borderRadius: {
-                        '4xl': '2rem', // Extra rounded edges
-                    },
                     fontFamily: {
-                        sans: ['Inter', 'ui-sans-serif', 'system-ui'], // A more modern font
+                        sans: ['Inter', 'ui-sans-serif', 'system-ui'],
                     }
                 }
             }
@@ -34,87 +27,146 @@
     </script>
 </head>
 <body class="bg-white text-gray-800 font-sans min-h-screen flex flex-col items-center justify-start p-6">
-    <!-- MAIN CONTAINER -->
     <main class="w-full max-w-4xl flex flex-col items-center space-y-8 mt-6">
         <!-- 1. HERO SECTION -->
         <header class="text-center space-y-3">
             <div class="inline-flex items-center space-x-2 bg-blue-50 text-brand-blue text-xs font-semibold px-3 py-1 rounded-full uppercase tracking-wider">
                 <span>Versión Local</span>
                 <span class="w-1.5 h-1.5 bg-brand-blue rounded-full"></span>
-                <span>U-Net + SAM</span>
+                <span>U-Net + SAM Interactivo</span>
             </div>
             <h1 class="text-4xl md:text-5xl font-extrabold text-gray-900 tracking-tight">
-                AI Vectorizer <span class="text-brand-blue">Pro</span>
+                Human Silhouette <span class="text-brand-blue">SVG</span>
             </h1>
             <p class="text-base md:text-lg text-gray-500 max-w-xl mx-auto">
-                Transforma fotos de personas en siluetas vectoriales SVG limpias y optimizadas para corte láser, diseño e ilustración.
+                Selecciona cualquier persona u objeto con SAM o usa detección automática para generar siluetas vectoriales SVG limpias.
             </p>
         </header>
 
         <!-- 2. UPLOAD ZONE (DRAG & DROP) -->
         <section id="drop-zone" class="w-full max-w-2xl bg-white border-2 border-dashed border-gray-300 hover:border-brand-blue rounded-2xl p-10 flex flex-col items-center justify-center text-center transition-all duration-200 cursor-pointer shadow-sm hover:shadow-md group">
             <input type="file" id="file-input" class="hidden" accept="image/png, image/jpeg, image/jpg, image/webp" />
-            
-            <!-- Upload Icon -->
+
             <div class="w-16 h-16 bg-blue-50 text-brand-blue rounded-full flex items-center justify-center mb-4 group-hover:scale-110 transition-transform">
                 <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
                 </svg>
             </div>
-            
+
             <p class="text-lg font-semibold text-gray-700 mb-1">Arrastra y suelta tu imagen aquí</p>
-            <p class="text-sm text-gray-400 mb-6">Soporta formatos JPG o PNG</p>
-            
-            <!-- Browse Button -->
+            <p class="text-sm text-gray-400 mb-6">Soporta formatos JPG, PNG o WEBP</p>
+
             <button type="button" id="browse-btn" class="bg-brand-blue hover:bg-brand-blue-hover text-white font-medium px-6 py-3 rounded-xl shadow-md transition-all active:scale-95">
                 Cargar imagen
             </button>
         </section>
 
-        <!-- 3. LOADING STATE (SPINNER) - Hidden by default with 'hidden' class -->
+        <!-- 3. INTERACTIVE SAM SELECTION SECTION -->
+        <section id="selection-section" class="hidden w-full max-w-3xl bg-gray-50 border border-gray-200 rounded-2xl p-6 flex flex-col items-center space-y-5">
+            <div class="w-full flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <div>
+                    <h2 class="text-base font-bold text-gray-800">Selección interactiva con SAM</h2>
+                    <p class="text-xs text-gray-500">
+                        Haz clic sobre las personas u objetos que deseas vectorizar (clic izquierdo: incluir, clic derecho: excluir).
+                    </p>
+                </div>
+
+                <!-- Mode toggle for click / touch users -->
+                <div class="inline-flex rounded-xl border border-gray-200 bg-white p-1 self-start sm:self-auto">
+                    <button type="button" id="mode-include-btn" class="px-3 py-1.5 text-xs font-semibold rounded-lg bg-emerald-600 text-white transition-colors">
+                        + Incluir
+                    </button>
+                    <button type="button" id="mode-exclude-btn" class="px-3 py-1.5 text-xs font-semibold rounded-lg text-gray-600 hover:bg-gray-100 transition-colors">
+                        - Excluir
+                    </button>
+                </div>
+            </div>
+
+            <!-- Interactive image + SAM mask overlay + point markers -->
+            <div class="relative w-full flex items-center justify-center bg-white border border-gray-200 rounded-xl p-3 min-h-[18rem]">
+                <div id="selection-stage" class="relative inline-block select-none cursor-crosshair">
+                    <img id="selection-image" src="" alt="Imagen para seleccionar" class="block max-h-[28rem] max-w-full w-auto h-auto rounded-lg" draggable="false" />
+                    <img id="mask-overlay" src="" alt="" class="hidden absolute inset-0 w-full h-full pointer-events-none rounded-lg" />
+                    <div id="points-layer" class="absolute inset-0 pointer-events-none"></div>
+                </div>
+
+                <!-- Subtle mask loading indicator -->
+                <div id="preview-badge" class="hidden absolute top-4 right-4 inline-flex items-center space-x-2 bg-gray-900/80 text-white text-xs font-medium px-3 py-1.5 rounded-full">
+                    <span class="w-3 h-3 border-2 border-white/30 border-t-white rounded-full animate-spin"></span>
+                    <span>Segmentando con SAM...</span>
+                </div>
+            </div>
+
+            <!-- Point controls -->
+            <div class="w-full flex flex-wrap items-center justify-between gap-3 pt-1">
+                <div class="flex items-center space-x-2">
+                    <button type="button" id="undo-point-btn" disabled class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                        Deshacer punto
+                    </button>
+                    <button type="button" id="clear-points-btn" disabled class="px-3.5 py-2 text-xs font-semibold rounded-lg bg-white border border-gray-300 text-gray-700 hover:bg-gray-100 disabled:opacity-40 disabled:cursor-not-allowed transition-colors">
+                        Limpiar selección
+                    </button>
+                    <button type="button" id="change-image-btn" class="px-3.5 py-2 text-xs font-semibold rounded-lg text-gray-500 hover:text-gray-800 hover:bg-gray-200/70 transition-colors">
+                        Cambiar imagen
+                    </button>
+                </div>
+
+                <span id="points-counter" class="text-xs font-medium text-gray-500">0 puntos seleccionados</span>
+            </div>
+
+            <!-- Vectorize action buttons -->
+            <div class="w-full flex flex-col sm:flex-row items-center justify-end gap-3 border-t border-gray-200 pt-4">
+                <button type="button" id="vectorize-auto-btn" class="w-full sm:w-auto px-5 py-2.5 text-sm font-semibold rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-800 transition-colors">
+                    Vectorizar automáticamente
+                </button>
+                <button type="button" id="vectorize-selected-btn" disabled class="w-full sm:w-auto px-6 py-2.5 text-sm font-semibold rounded-xl bg-brand-blue hover:bg-brand-blue-hover text-white shadow-md disabled:opacity-40 disabled:cursor-not-allowed transition-all active:scale-95">
+                    Vectorizar selección
+                </button>
+            </div>
+        </section>
+
+        <!-- 4. LOADING STATE (SPINNER) -->
         <section id="loading-state" class="hidden w-full max-w-2xl bg-gray-50 border border-gray-100 rounded-2xl p-10 flex flex-col items-center justify-center text-center space-y-4 shadow-inner">
             <div class="w-12 h-12 border-4 border-gray-200 border-t-brand-blue rounded-full animate-spin"></div>
             <div>
                 <h3 class="text-lg font-semibold text-gray-800">Procesando silueta con IA...</h3>
-                <p class="text-sm text-gray-500">Segmentando cuerpo, infiriendo trazos y vectorizando a SVG.</p>
+                <p class="text-sm text-gray-500">Segmentando selección, infiriendo trazos y vectorizando a SVG.</p>
             </div>
         </section>
 
-        <!-- 4. RESULTS VIEW (SIDE-BY-SIDE) - Hidden by default with 'hidden' class -->
+        <!-- 5. RESULTS VIEW (SIDE-BY-SIDE) -->
         <section id="results-section" class="hidden w-full space-y-6">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <!-- Left Column: Original Image Preview -->
                 <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col items-center">
                     <span class="text-xs font-bold text-gray-500 uppercase tracking-wider mb-3">Imagen Original</span>
                     <div class="w-full h-80 bg-white rounded-xl border border-gray-100 flex items-center justify-center overflow-hidden">
                         <img id="original-preview" src="" alt="Original" class="max-h-full max-w-full object-contain" />
                     </div>
                 </div>
-                <!-- Right Column: Real Vector SVG -->
                 <div class="bg-gray-50 border border-gray-200 rounded-2xl p-4 flex flex-col items-center">
                     <span class="text-xs font-bold text-brand-blue uppercase tracking-wider mb-3">Silueta SVG Vectorizada</span>
-                    <!-- Container where interactive SVG code will be dynamically injected -->
                     <div id="svg-container" class="w-full h-80 bg-white rounded-xl border border-gray-100 flex items-center justify-center p-2 overflow-hidden">
-                        <!-- Backend generated <svg> element will be inserted here -->
                     </div>
                 </div>
             </div>
-            <!-- 5. ACTIONS AND DOWNLOAD BUTTON -->
+
             <div class="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
-                <button id="download-btn" class="w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white font-semibold px-8 py-3 rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
+                <button type="button" id="download-btn" class="w-full sm:w-auto bg-green-600 hover:bg-green-700 text-white font-semibold px-8 py-3 rounded-xl shadow-md transition-all flex items-center justify-center space-x-2">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path>
                     </svg>
                     <span>Descargar archivo SVG</span>
                 </button>
-                <button id="reset-btn" class="w-full sm:w-auto bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium px-6 py-3 rounded-xl transition-all">
+                <button type="button" id="adjust-selection-btn" class="w-full sm:w-auto bg-blue-50 hover:bg-blue-100 text-brand-blue font-semibold px-6 py-3 rounded-xl transition-all">
+                    Ajustar selección
+                </button>
+                <button type="button" id="reset-btn" class="w-full sm:w-auto bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium px-6 py-3 rounded-xl transition-all">
                     Procesar otra imagen
                 </button>
             </div>
         </section>
     </main>
 
-    <!-- Frontend interactive logic -->
-    <script src="app.js"></script>
+    <script src="app.js?v=2"></script>
 </body>
 </html>

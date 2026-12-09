@@ -178,15 +178,22 @@ silhouette-api
 uvicorn silhouette_svg.apps.api:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-- Web UI: `http://127.0.0.1:8000`
+- Web UI: `http://127.0.0.1:8000` (supports interactive SAM click selection with live mask preview, left-click include / right-click exclude, or one-click automatic mode)
 - Health check: `GET http://127.0.0.1:8000/health`
+- Live mask preview: `POST http://127.0.0.1:8000/api/segment-preview` (`file` + `points` JSON)
 - OpenAPI docs (Swagger): `http://127.0.0.1:8000/docs`
 
-Direct API call:
+Direct API call (automatic mode or with explicit SAM points):
 
 ```bash
+# Automatic mode
 curl -X POST "http://127.0.0.1:8000/api/vectorize" \
   -F "file=@path/to/photo.jpg"
+
+# Interactive point prompts (label: 1=include, 0=exclude)
+curl -X POST "http://127.0.0.1:8000/api/vectorize" \
+  -F "file=@path/to/photo.jpg" \
+  -F 'points=[{"x": 320, "y": 240, "label": 1}, {"x": 20, "y": 20, "label": 0}]'
 ```
 
 ### 2. Docker

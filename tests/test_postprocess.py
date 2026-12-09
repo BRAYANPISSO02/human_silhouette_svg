@@ -8,7 +8,7 @@ import numpy as np
 import torch
 
 from silhouette_svg.pipeline.postprocess import postprocess
-from silhouette_svg.pipeline.segmentation import resize_image
+from silhouette_svg.pipeline.segmentation import resize_image, segment_with_points
 
 
 class TestPostprocessAndSegmentation(unittest.TestCase):
@@ -38,6 +38,54 @@ class TestPostprocessAndSegmentation(unittest.TestCase):
         # Tiny noise region stays black; large bar region has white foreground pixels
         self.assertEqual(int(result[8:14, 8:14].sum()), 0)
         self.assertGreater(int(result[38:90, 58:68].sum()), 0)
+
+    def test_segment_with_points_accumulates_includes_and_subtracts_excludes(self) -> None:
+        class FakePredictor:
+            device = torch.device("cpu")
+
+            def __init__(self) -> None:
+                self.reset_called = False
+                self.set_image_calls = 0
+                self.predict_calls = 0
+
+            def set_image(self, image_rgb: np.ndarray) -> None:
+                self.set_image_calls += 1
+                self.shape = image_rgb.shape[:2]
+
+            def predict(self, point_coords, point_labels, multimask_output=True):
+                self.predict_calls += 1
+                x, y = int(point_coords[0][0]), int(point_coords[0][1])
+                mask = np.zeros((3, *self.shape), dtype=bool)
+                # Return a 20x20 square centered on the clicked point
+                y0, y1 = max(0, y - 10), min(self.shape[0], y + 10)
+                x0, x1 = max(0, x - 10), min(self.shape[1], x + 10)
+                mask[1, y0:y1, x0:x1] = True
+                scores = np.array([0.2, 0.95, 0.5], dtype=np.float32)
+                return mask, scores, None
+
+            def reset_image(self) -> None:
+                self.reset_called = True
+
+        fake = FakePredictor()
+        img = np.zeros((100, 100, 3), dtype=np.uint8)
+        # Click 1: include (25, 25); Click 2: include (75, 75); Click 3: exclude (25, 25)
+        mask_two = segment_with_points(img, fake, points=[(25, 25), (75, 75)], labels=[1, 1])
+        self.assertEqual(fake.set_image_calls, 1)
+        self.assertEqual(fake.predict_calls, 2)
+        self.assertTrue(fake.reset_called)
+        # Both regions are preserved (additive union)
+        self.assertEqual(int(mask_two[25, 25]), 255)
+        self.assertEqual(int(mask_two[75, 75]), 255)
+
+        mask_sub = segment_with_points(
+            img, fake, points=[(25, 25), (75, 75), (25, 25)], labels=[1, 1, 0]
+        )
+        # First region subtracted, second region intact
+        self.assertEqual(int(mask_sub[25, 25]), 0)
+        self.assertEqual(int(mask_sub[75, 75]), 255)
+
+        with self.assertRaises(ValueError):
+            segment_with_points(img, fake, points=[])
 
 
 if __name__ == "__main__":
