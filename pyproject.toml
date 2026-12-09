@@ -39,6 +39,8 @@ all = [
 silhouette-api = "silhouette_svg.apps.api:run_server"
 silhouette-desktop = "silhouette_svg.apps.desktop:main"
 silhouette-train = "silhouette_svg.training.train:main"
+silhouette-train-resnet = "silhouette_svg.training.train_resnet:main"
+silhouette-train-informative = "silhouette_svg.training.train_informative:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

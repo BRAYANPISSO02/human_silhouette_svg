@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import ExitStack
 import uuid
+from contextlib import ExitStack
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -13,19 +13,20 @@ import torch
 from PIL import Image
 
 from silhouette_svg.config import resolve_device, settings
-from silhouette_svg.models.unet import UNet, load_unet_model
+from silhouette_svg.models.unet import load_unet_model
 from silhouette_svg.pipeline.postprocess import postprocess
 from silhouette_svg.pipeline.segmentation import preprocess
 from silhouette_svg.pipeline.transforms import denormalize
 from silhouette_svg.pipeline.vectorize import vectorize
 
 if TYPE_CHECKING:
+    import torch.nn as nn
     from segment_anything import SamPredictor
 
 
 def run_pipeline(
     image_input: str | Path | np.ndarray,
-    model: UNet | None = None,
+    model: nn.Module | None = None,
     predictor: SamPredictor | None = None,
     interactive: bool = True,
     save_intermediates: bool = False,
@@ -33,6 +34,7 @@ def run_pipeline(
     device: str | torch.device | None = None,
     points: list[tuple[float, float]] | None = None,
     point_labels: list[int] | None = None,
+    vectorize_mode: str | None = None,
 ) -> tuple[str, str]:
     """Execute the full photo-to-SVG vectorization pipeline.
 
@@ -76,21 +78,38 @@ def run_pipeline(
         del input_tensor
         torch.cuda.empty_cache()
 
+    output_mode = getattr(model, "output_mode", "tanh")
+
     if save_intermediates:
-        unet_image = denormalize(prediction)
+        if output_mode == "logits":
+            unet_image = (
+                torch.sigmoid(prediction).squeeze().numpy().clip(0.0, 1.0) * 255.0
+            ).astype("uint8")
+        elif output_mode == "prob":
+            unet_image = (prediction.squeeze().numpy().clip(0.0, 1.0) * 255.0).astype("uint8")
+        else:
+            unet_image = denormalize(prediction)
         unet_path = settings.output_unet_dir / f"{base_name}.png"
         Image.fromarray(unet_image).save(str(unet_path))
 
     # 3. Morphological postprocessing & thinning
-    binary_image = postprocess(prediction)
+    prob_threshold = float(getattr(model, "default_prob_threshold", 0.35))
+    binary_image = postprocess(
+        prediction,
+        output_mode=output_mode,
+        prob_threshold=prob_threshold,
+    )
 
     if save_intermediates:
         postprocessing_path = settings.output_postprocessing_dir / f"{base_name}.png"
         Image.fromarray(binary_image).save(str(postprocessing_path))
 
-    # 4. Potrace smoothing & SVG export
+    # 4. SVG vectorization (skeleton open-polylines by default for prob/logits models)
+    resolved_vec_mode = vectorize_mode or (
+        "skeleton" if output_mode in ("logits", "prob") else "potrace"
+    )
     vectorization_path = settings.output_vectorization_dir / f"{base_name}.svg"
-    svg_path = vectorize(binary_image, vectorization_path)
+    svg_path = vectorize(binary_image, vectorization_path, mode=resolved_vec_mode)
     svg_content = svg_path.read_text(encoding="utf-8")
 
     return str(svg_path), svg_content

@@ -7,7 +7,7 @@ import unittest
 import numpy as np
 import torch
 
-from silhouette_svg.pipeline.postprocess import postprocess
+from silhouette_svg.pipeline.postprocess import postprocess, zhang_suen_thinning
 from silhouette_svg.pipeline.segmentation import resize_image, segment_with_points
 
 
@@ -86,6 +86,20 @@ class TestPostprocessAndSegmentation(unittest.TestCase):
 
         with self.assertRaises(ValueError):
             segment_with_points(img, fake, points=[])
+
+    def test_zhang_suen_thinning_and_logits_postprocess(self) -> None:
+        thick_line = np.zeros((64, 64), dtype=np.uint8)
+        thick_line[28:35, 10:54] = 255
+        thinned = zhang_suen_thinning(thick_line)
+        self.assertEqual(thinned.dtype, np.uint8)
+        self.assertLess(int((thinned > 0).sum()), int((thick_line > 0).sum()) // 3)
+        self.assertGreater(int((thinned > 0).sum()), 30)
+
+        logits = torch.full((1, 1, 64, 64), -6.0, dtype=torch.float32)
+        logits[:, :, 28:34, 12:52] = 6.0
+        out = postprocess(logits, output_mode="logits")
+        self.assertTrue(set(np.unique(out).tolist()).issubset({0, 255}))
+        self.assertGreater(int((out > 0).sum()), 20)
 
 
 if __name__ == "__main__":
