@@ -1,29 +1,37 @@
-# Entornos virtuales
+# Virtual environments
 venv/
-__pycache__/
+.venv/
+env/
 
-# Archivos de sistema
+# Python caches & packaging
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Local environment & tooling
+.env
+.vscode/
+.idea/
+.atl/
+.ipynb_checkpoints/
+
+# OS artifacts
 .DS_Store
 Thumbs.db
 
-# Outputs generados
+# Data, generated outputs, and model weights
+data/
 outputs/
-data/
 checkpoints/
-
-# Notebooks temporales
-.ipynb_checkpoints/
-*.pyc
-
-# VS Code
-.vscode/
-
-#Entradas de fotos
-data/
 model_u2net/
-
-# Anything_Model
 segment_anything/
-yolov8n-seg.pt
+bin/potrace.exe
 *.pth
 *.pt
