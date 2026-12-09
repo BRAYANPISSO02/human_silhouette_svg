@@ -59,6 +59,8 @@ class DecoderBlock(nn.Module):
 class UNet(nn.Module):
     """Symmetric U-Net mapping segmented RGB photos [B, 3, H, W] to grayscale line art [B, 1, H, W]."""
 
+    output_mode: str = "tanh"
+
     def __init__(self) -> None:
         super().__init__()
 
@@ -101,16 +103,42 @@ class UNet(nn.Module):
 def load_unet_model(
     checkpoint_path: str | Path | None = None,
     device: str | torch.device | None = None,
-) -> UNet:
-    """Instantiate UNet, load trained weights onto the target device, and set eval mode."""
+) -> nn.Module:
+    """Instantiate the matching U-Net architecture (legacy UNet or ResNet34UNet) and load weights."""
     target_device = resolve_device(device)
     weights_path = Path(checkpoint_path) if checkpoint_path else settings.best_model_path
 
     if not weights_path.exists():
         raise FileNotFoundError(f"Model checkpoint not found at: {weights_path}")
 
-    model = UNet().to(target_device)
-    state_dict = torch.load(str(weights_path), map_location=target_device, weights_only=True)
-    model.load_state_dict(state_dict)
+    payload = torch.load(str(weights_path), map_location=target_device, weights_only=True)
+
+    if isinstance(payload, dict) and payload.get("arch") == "informative_drawings":
+        from silhouette_svg.models.informative_drawings import InformativeDrawingsGenerator
+
+        model: nn.Module = InformativeDrawingsGenerator(
+            invert_output=bool(payload.get("invert_output", True)),
+        ).to(target_device)
+        model.load_state_dict(payload["state_dict"])
+    elif isinstance(payload, dict) and payload.get("arch") == "resnet34_unet":
+        from silhouette_svg.models.resnet_unet import ResNet34UNet
+
+        model = ResNet34UNet(pretrained=False).to(target_device)
+        model.load_state_dict(payload["state_dict"])
+    else:
+        state_dict = payload["state_dict"] if isinstance(payload, dict) and "state_dict" in payload else payload
+        if any(key.startswith("model0.") for key in state_dict):
+            from silhouette_svg.models.informative_drawings import InformativeDrawingsGenerator
+
+            model = InformativeDrawingsGenerator().to(target_device)
+            model.default_prob_threshold = 0.16  # type: ignore[attr-defined]
+        elif any(key.startswith("skip0.") or key.startswith("enc0.") for key in state_dict):
+            from silhouette_svg.models.resnet_unet import ResNet34UNet
+
+            model = ResNet34UNet(pretrained=False).to(target_device)
+        else:
+            model = UNet().to(target_device)
+        model.load_state_dict(state_dict)
+
     model.eval()
     return model

@@ -91,7 +91,18 @@ class Settings:
     # Model weights & binaries
     @property
     def best_model_path(self) -> Path:
-        return _env_path("SILHOUETTE_BEST_MODEL_PATH", self.checkpoints_dir / "best_model.pth")
+        env_override = os.getenv("SILHOUETTE_BEST_MODEL_PATH")
+        if env_override:
+            return Path(env_override).expanduser().resolve()
+        for candidate in (
+            "best_model_informative.pth",
+            "best_model_resnet34.pth",
+            "best_model.pth",
+        ):
+            path = self.checkpoints_dir / candidate
+            if path.exists():
+                return path
+        return self.checkpoints_dir / "best_model.pth"
 
     @property
     def final_model_path(self) -> Path:

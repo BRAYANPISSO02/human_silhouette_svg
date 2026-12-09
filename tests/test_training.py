@@ -10,6 +10,7 @@ import torch
 from PIL import Image
 
 from silhouette_svg.training.dataset import SilhouetteDataset
+from silhouette_svg.training.losses import EdgeBCEDiceLoss
 from silhouette_svg.training.train import get_latest_checkpoint, parse_args, set_seed
 
 
@@ -56,6 +57,15 @@ class TestTrainingUtilities(unittest.TestCase):
             img, target = ds[0]
             self.assertEqual(img.size, (32, 32))
             self.assertEqual(target.size, (32, 32))
+
+    def test_edge_bce_dice_loss_returns_finite_scalar_with_grad(self) -> None:
+        criterion = EdgeBCEDiceLoss(pos_weight=10.0, dice_weight=1.5)
+        logits = torch.randn(2, 1, 32, 32, requires_grad=True)
+        target = (torch.rand(2, 1, 32, 32) > 0.9).float()
+        loss = criterion(logits, target)
+        loss.backward()
+        self.assertTrue(torch.isfinite(loss))
+        self.assertIsNotNone(logits.grad)
 
 
 if __name__ == "__main__":

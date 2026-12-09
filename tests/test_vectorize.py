@@ -17,6 +17,7 @@ from silhouette_svg.pipeline.vectorize import (
     save_svg,
     simplify_contours,
     vectorize,
+    vectorize_skeleton,
 )
 
 
@@ -59,6 +60,19 @@ class TestVectorize(unittest.TestCase):
             self.assertIn("<path ", content)
             # Only the target SVG should exist inside the output directory
             self.assertEqual([p.name for p in tmp.iterdir()], ["circle.svg"])
+
+    def test_vectorize_skeleton_emits_open_polylines_without_closing_z(self) -> None:
+        binary = np.zeros((128, 128), dtype=np.uint8)
+        cv2.line(binary, (16, 64), (112, 64), 255, thickness=3)
+
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            out_svg = Path(tmp_dir) / "open_line.svg"
+            result_path = vectorize_skeleton(binary, out_svg)
+            content = result_path.read_text(encoding="utf-8")
+
+            self.assertIn("<svg ", content)
+            self.assertIn("<path d=\"M ", content)
+            self.assertNotIn(" Z\"", content)
 
 
 if __name__ == "__main__":

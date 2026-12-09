@@ -9,10 +9,38 @@ import unittest
 import torch
 
 from silhouette_svg.config import settings
+from silhouette_svg.models.informative_drawings import (
+    InformativeDrawingsGenerator,
+    PatchGANDiscriminator,
+)
+from silhouette_svg.models.resnet_unet import ResNet34UNet
 from silhouette_svg.models.unet import UNet, load_unet_model
 
 
 class TestUNet(unittest.TestCase):
+    def test_informative_drawings_and_patchgan_shapes(self) -> None:
+        gen = InformativeDrawingsGenerator().eval()
+        disc = PatchGANDiscriminator().eval()
+        self.assertEqual(gen.output_mode, "prob")
+
+        rgb = torch.randn(2, 3, 64, 64)
+        with torch.no_grad():
+            prob = gen(rgb)
+            patch_scores = disc(rgb, prob)
+
+        self.assertEqual(tuple(prob.shape), (2, 1, 64, 64))
+        self.assertGreaterEqual(float(prob.min()), 0.0)
+        self.assertLessEqual(float(prob.max()), 1.0)
+        self.assertEqual(patch_scores.shape[:2], (2, 1))
+
+    def test_resnet34_unet_forward_shape_and_logits_mode(self) -> None:
+        model = ResNet34UNet(pretrained=False).eval()
+        self.assertEqual(model.output_mode, "logits")
+        batch = torch.randn(2, 3, 64, 64)
+        with torch.no_grad():
+            logits = model(batch)
+        self.assertEqual(tuple(logits.shape), (2, 1, 64, 64))
+
     def test_forward_shape_and_range(self) -> None:
         model = UNet().eval()
         batch = torch.randn(2, 3, 64, 64)

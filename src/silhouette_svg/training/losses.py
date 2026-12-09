@@ -57,3 +57,44 @@ class CombinedLoss(nn.Module):
         l1 = self.l1_loss(prediction, target)
         perceptual = self.perceptual_loss(prediction, target)
         return l1 + self.perceptual_weight * perceptual
+
+
+class SoftDiceLoss(nn.Module):
+    """Differentiable Soft Dice loss over stroke probability maps in [0, 1]."""
+
+    def __init__(self, smooth: float = 1.0) -> None:
+        super().__init__()
+        self.smooth = smooth
+
+    def forward(self, logits: torch.Tensor, target_prob: torch.Tensor) -> torch.Tensor:
+        probs = torch.sigmoid(logits)
+        dims = (1, 2, 3)
+        intersection = (probs * target_prob).sum(dim=dims)
+        denom = probs.sum(dim=dims) + target_prob.sum(dim=dims)
+        dice = (2.0 * intersection + self.smooth) / (denom + self.smooth)
+        return (1.0 - dice).mean()
+
+
+class EdgeBCEDiceLoss(nn.Module):
+    """Imbalance-aware loss combining pos-weighted BCEWithLogits and Soft Dice for thin line art."""
+
+    def __init__(
+        self,
+        pos_weight: float = 12.0,
+        bce_weight: float = 1.0,
+        dice_weight: float = 1.0,
+    ) -> None:
+        super().__init__()
+        self.register_buffer("pos_weight", torch.tensor([pos_weight], dtype=torch.float32))
+        self.bce_weight = bce_weight
+        self.dice_weight = dice_weight
+        self.dice_loss = SoftDiceLoss(smooth=1.0)
+
+    def forward(self, logits: torch.Tensor, target_prob: torch.Tensor) -> torch.Tensor:
+        bce = nn.functional.binary_cross_entropy_with_logits(
+            logits,
+            target_prob,
+            pos_weight=self.pos_weight.to(logits.device, dtype=logits.dtype),
+        )
+        dice = self.dice_loss(logits, target_prob)
+        return self.bce_weight * bce + self.dice_weight * dice
